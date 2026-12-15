@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oda nemi</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --zemin: #f3f5f7; --kart: #ffffff; --yazi: #191919; --soluk: #5f6368;
+    --cizgi: #e1e4e8; --nem: #257de0; --sicaklik: #f47230; --hata: #b3261e; --secili: #1b64be;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --zemin: #101112; --kart: #191919; --yazi: #efefef; --soluk: #a3a3a3;
+      --cizgi: #333333; --nem: #338ced; --sicaklik: #e76624; --hata: #ff9d95;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--zemin); color: var(--yazi);
+         font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 20px 48px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 8px; }
+  h1 { font-size: 26px; margin: 0; flex: 1 1 200px; }
+  h2 { font-size: 16px; font-weight: 600; margin: 0; }
+  button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 8px; cursor: pointer;
+           border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); }
+  button.ana { background: var(--secili); border-color: var(--secili); color: #fff; }
+  :is(button, summary, input):focus-visible { outline: 3px solid var(--nem); outline-offset: 2px; }
+  button:disabled, input:disabled { opacity: .5; cursor: default; }
+  #durum { margin: 0 0 20px; color: var(--soluk); min-height: 24px; }
+  #durum.hata { color: var(--hata); }
+  .secim { display: inline-flex; border: 1px solid var(--cizgi); border-radius: 8px; overflow: hidden; background: var(--kart); }
+  .secim button { border: 0; border-radius: 0; padding: 8px 16px; background: none; }
+  .secim button:focus-visible { outline-offset: -3px; }
+  .secim button[aria-pressed="true"] { background: var(--secili); color: #fff; }
+  .kartlar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; margin-top: 16px; }
+  .kart { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 12px; padding: 20px; }
+  .kart.uyari { border-color: var(--hata); box-shadow: 0 0 0 1px var(--hata); }
+  .deger { font-size: 64px; font-weight: 650; line-height: 1.15; margin: 4px 0 0; }
+  .aciklama { color: var(--soluk); margin: 0 0 16px; min-height: 24px; }
+  .uyari .aciklama { color: var(--hata); font-weight: 600; }
+  .grafik { position: relative; height: 190px; }
+  .grafik svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .grafik text { fill: var(--soluk); font-size: 12px; }
+  .grafik .etiket { paint-order: stroke; stroke: var(--kart); stroke-width: 4px; }
+  .ipucu { position: absolute; top: 0; pointer-events: none; background: var(--yazi); color: var(--kart);
+           font-size: 13px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; transform: translateX(-50%); }
+  .ayar { margin-top: 16px; }
+  .ayar > label:first-child, .ayar > span:first-child { display: block; margin-bottom: 6px; }
+  input[type="range"] { width: 100%; height: 28px; margin: 0; accent-color: var(--secili); }
+  .onay { display: flex; gap: 8px; align-items: center; }
+  .onay input { width: 18px; height: 18px; accent-color: var(--secili); }
+  #kontrolNotu { color: var(--soluk); margin: 8px 0 0; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--cizgi); }
+  #indir { margin-top: 16px; }
+  #kayitNotu { color: var(--soluk); margin: 8px 0 0; }
+  details { margin-top: 20px; }
+  details table { max-width: 440px; }
+  summary { cursor: pointer; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Oda nemi</h1>
+    <button id="demo">Örnek veriyle dene</button>
+    <button id="baglan" class="ana">Arduino'ya bağlan</button>
+  </header>
+  <p id="durum" role="status">Bağlı değil. Önce Arduino IDE'deki Seri Port Ekranı'nı kapat.</p>
+
+  <div class="secim" role="group" aria-label="Grafik aralığı" id="aralik">
+    <button data-deger="canli" aria-pressed="true">Son 5 dakika</button>
+    <button data-deger="gun" aria-pressed="false">Son 24 saat</button>
+  </div>
+
+  <div class="kartlar">
+    <section class="kart" id="nemKart">
+      <h2>Nem</h2>
+      <p class="deger" id="nem">--</p>
+      <p class="aciklama" id="nemDurum"></p>
+      <div class="grafik" id="nemGrafik"></div>
+    </section>
+    <section class="kart">
+      <h2>Sıcaklık</h2>
+      <p class="deger" id="sicaklik">--</p>
+      <p class="aciklama"></p>
+      <div class="grafik" id="sicaklikGrafik"></div>
+    </section>
+
+    <section class="kart">
+      <h2>Kontrol</h2>
+      <div class="ayar">
+        <label for="esik">Nem sınırı: <strong id="esikYazi">%60</strong></label>
+        <input type="range" id="esik" min="20" max="90" value="60" disabled>
+      </div>
+      <div class="ayar">
+        <span>LED: <strong id="ledYazi">bilinmiyor</strong></span>
+        <div class="secim" role="group" aria-label="LED" id="mod">
+          <button data-deger="A" aria-pressed="false" disabled>Otomatik</button>
+          <button data-deger="1" aria-pressed="false" disabled>Açık</button>
+          <button data-deger="0" aria-pressed="false" disabled>Kapalı</button>
+        </div>
+      </div>
+      <label class="ayar onay"><input type="checkbox" id="ses"> Sınır geçilince ses çıkar</label>
+      <p id="kontrolNotu">Arduino bağlanınca kullanabilirsin.</p>
+    </section>
+
+    <section class="kart">
+      <h2>Bugün</h2>
+      <table>
+        <thead><tr><th></th><th>Nem</th><th>Sıcaklık</th></tr></thead>
+        <tbody id="ozet"></tbody>
+      </table>
+      <button id="indir">Kayıtları indir</button>
+      <p id="kayitNotu"></p>
+    </section>
+  </div>
+
+  <details>
+    <summary>Son ölçümler</summary>
+    <table>
+      <thead><tr><th>Saat</th><th>Nem</th><th>Sıcaklık</th></tr></thead>
+      <tbody id="tablo"></tbody>
+    </table>
+  </details>
+</main>
+
+<script>
+// ---------- Ayarlar ----------
+const HIZ = 9600;            // Arduino'daki Serial.begin(9600) ile aynı olsun
+const CANLI_SURE = 5 * 60e3; // canlı grafik: 5 dakika
+const SAKLA_GUN = 7;         // kayıtlar kaç gün dursun
+
+const $ = id => document.getElementById(id);
+let olcumler = [];           // son 5 dakikanın ölçümleri
+let aralik = "canli";
+let port = null, okuyucu = null, yazici = null, demoSayaci = null;
+
+function durumYaz(metin, hata = false) {
+  $("durum").textContent = metin;
+  $("durum").className = hata ? "hata" : "";
+}
+
+// ---------- Tarayıcıda saklama ----------
+function oku(ad, yoksa) {
+  try { return JSON.parse(localStorage.getItem(ad)) ?? yoksa; } catch { return yoksa; }
+}
+function sakla(ad, deger) {
+  try { localStorage.setItem(ad, JSON.stringify(deger)); } catch {}
+}
+let kayitlar = oku("nem-kayitlar", []);   // dakikada bir: [zaman, nem, sıcaklık]
+let ozet = oku("nem-ozet", null);         // bugünün en düşük, en yüksek ve ortalaması
+let dakika = null;                        // dolmakta olan dakika
+
+const bugun = () => new Date().toDateString();
+
+function dakikayiKaydet() {
+  if (!dakika) return;
+  const yuvarla = v => Math.round(v * 10) / 10;
+  kayitlar.push([dakika.no * 60e3, yuvarla(dakika.nem / dakika.n), yuvarla(dakika.sic / dakika.n)]);
+  dakika = null;
+  const sinir = Date.now() - SAKLA_GUN * 864e5;
+  kayitlar = kayitlar.filter(k => k[0] >= sinir);
+  sakla("nem-kayitlar", kayitlar);
+  sakla("nem-ozet", ozet);
+}
+
+function kaydet({ zaman, nem, sicaklik }) {
+  const no = Math.floor(+zaman / 60e3);
+  if (dakika && dakika.no !== no) dakikayiKaydet();
+  dakika ??= { no, n: 0, nem: 0, sic: 0 };
+  dakika.n++; dakika.nem += nem; dakika.sic += sicaklik;
+  ozet = ozeteEkle(ozet, nem, sicaklik);
+}
+
+function ozeteEkle(o, nem, sic) {
+  if (!o || o.gun !== bugun()) o = { gun: bugun(), n: 0, nem: [nem, nem, 0], sic: [sic, sic, 0] };
+  o.n++;
+  for (const [a, v] of [[o.nem, nem], [o.sic, sic]]) {
+    a[0] = Math.min(a[0], v); a[1] = Math.max(a[1], v); a[2] += v;
+  }
+  return o;
+}
+addEventListener("pagehide", dakikayiKaydet);
+
+// ---------- Arduino'dan okuma ----------
+let durumsuzOlcum = 0;   // eski Arduino kodunu fark etmek için
+
+function satirCoz(satir) {
+  let m;
+  if (m = satir.match(/Nem:\s*%?\s*(-?[\d.]+)\s+Sicaklik:\s*(-?[\d.]+)/i)) {
+    durumYaz("Bağlı, ölçüm geliyor.");
+    olcumEkle(Number(m[1]), Number(m[2]));
+    if (++durumsuzOlcum === 3) {
+      $("kontrolNotu").textContent = "Arduino'da eski kod var. Kontrol için nem_olcer.ino dosyasını yükle.";
+    }
+  } else if (m = satir.match(/Durum: Esik=(\d+) Mod=([A01]) Led=([01])/)) {
+    durumsuzOlcum = -1e9;
+    durumGeldi(Number(m[1]), m[2], m[3] === "1");
+  } else if (/okunamadi/i.test(satir)) {
+    durumYaz("Arduino bağlı ama sensör okunamıyor. Sensör kablolarını kontrol et.", true);
+  }
+}
+
+async function baglan() {
+  if (!("serial" in navigator)) {
+    durumYaz("Bu tarayıcı USB'den okuyamıyor. Sayfayı bilgisayarda Chrome veya Edge ile aç.", true);
+    return;
+  }
+  let secilen;
+  try {
+    secilen = await navigator.serial.requestPort();
+  } catch {
+    durumYaz("Port seçilmedi. Tekrar bağlanıp listeden Arduino'yu seç.", true);
+    return;
+  }
+  try {
+    await secilen.open({ baudRate: HIZ });
+  } catch {
+    durumYaz("Port açılamadı. Arduino IDE'deki Seri Port Ekranı'nı kapatıp tekrar dene.", true);
+    return;
+  }
+
+  demoDurdur();
+  sifirla();
+  port = secilen;
+  yazici = port.writable.getWriter();
+  durumsuzOlcum = 0;
+  $("baglan").textContent = "Bağlantıyı kes";
+  $("demo").disabled = true;
+  durumYaz("Bağlandı, ilk ölçüm bekleniyor…");
+
+  const cozucu = new TextDecoder();
+  let kalan = "", koptu = false;
+  okuyucu = port.readable.getReader();
+  try {
+    while (true) {
+      const { value, done } = await okuyucu.read();
+      if (done) break;
+      kalan += cozucu.decode(value, { stream: true });
+      const satirlar = kalan.split("\n");
+      kalan = satirlar.pop();          // yarım kalan satırı sakla
+      satirlar.forEach(satirCoz);
+    }
+  } catch {
+    koptu = true;
+  }
+  okuyucu.releaseLock();
+  try { yazici.releaseLock(); } catch {}
+  try { await port.close(); } catch {}
+  port = okuyucu = yazici = null;
+  dakikayiKaydet();
+  ozetYaz();
+  kontrolKapat();
+  $("baglan").textContent = "Arduino'ya bağlan";
+  $("demo").disabled = false;
+  durumYaz(koptu ? "Bağlantı koptu. USB kablosunu kontrol edip tekrar bağlan." : "Bağlantı kesildi.", koptu);
+}
+$("baglan").onclick = () => okuyucu ? okuyucu.cancel() : baglan();
+
+// ---------- Kontrol: sınır ve LED ----------
+let cihaz = null;                        // Arduino'nun bildirdiği: { esik, mod, led }
+let istenen = { esik: null, mod: null }; // gönderilen, henüz onaylanmayan
+let kaydiriyor = false;
+const modDugmeleri = [...$("mod").children];
+const esikDegeri = () => cihaz ? cihaz.esik : Number($("esik").value);
+
+function gonder(komut) {
+  yazici?.write(new TextEncoder().encode("\n" + komut + "\n")).catch(() => {});
+}
+
+function iste(ne, deger) {
+  if (demoSayaci) {
+    durumGeldi(ne === "esik" ? deger : cihaz.esik, ne === "mod" ? deger : cihaz.mod);
+    return;
+  }
+  istenen[ne] = deger;
+  gonder((ne === "esik" ? "E" : "L") + deger);
+}
+
+function durumGeldi(esik, mod, led) {
+  const nem = olcumler.at(-1)?.nem ?? 0;
+  led ??= mod === "1" || (mod === "A" && nem > esik);
+  cihaz = { esik, mod, led };
+
+  // Komut yolda kaybolduysa yeniden gönder
+  if (istenen.esik === esik) istenen.esik = null;
+  if (istenen.mod === mod) istenen.mod = null;
+  if (istenen.esik !== null) gonder("E" + istenen.esik);
+  if (istenen.mod !== null) gonder("L" + istenen.mod);
+
+  $("esik").disabled = false;
+  if (!kaydiriyor && istenen.esik === null) {
+    $("esik").value = esik;
+    $("esikYazi").textContent = "%" + esik;
+  }
+  modDugmeleri.forEach(d => {
+    d.disabled = false;
+    d.setAttribute("aria-pressed", d.dataset.deger === mod);
+  });
+  $("ledYazi").textContent = led ? "yanıyor" : "sönük";
+  $("kontrolNotu").textContent = mod === "A"
+    ? `Nem %${esik} üstüne çıkınca LED kendiliğinden yanar.`
+    : "LED'i sen kontrol ediyorsun, nem onu değiştirmez.";
+  nemDurumu();
+  hepsiniCiz();
+}
+
+function kontrolKapat() {
+  cihaz = null;
+  istenen = { esik: null, mod: null };
+  $("esik").disabled = true;
+  modDugmeleri.forEach(d => { d.disabled = true; d.setAttribute("aria-pressed", false); });
+  $("ledYazi").textContent = "bilinmiyor";
+  $("kontrolNotu").textContent = "Arduino bağlanınca kullanabilirsin.";
+}
+
+$("esik").oninput = () => { kaydiriyor = true; $("esikYazi").textContent = "%" + $("esik").value; };
+$("esik").onchange = () => { kaydiriyor = false; iste("esik", Number($("esik").value)); };
+modDugmeleri.forEach(d => d.onclick = () => iste("mod", d.dataset.deger));
+
+// ---------- Uyarı ----------
+let uyariVar = false, sesMotoru = null;
+
+function nemDurumu() {
+  const son = olcumler.at(-1);
+  const nemli = !!son && son.nem > esikDegeri();
+  $("nemKart").classList.toggle("uyari", nemli);
+  $("nemDurum").textContent = !son ? "" : nemli ? "⚠ Nem sınırın üstünde"
+                            : son.nem < 30 ? "Kuru" : "Normal";
+  if (nemli && !uyariVar && $("ses").checked) bip();
+  uyariVar = nemli;
+}
+
+function bip() {
+  sesMotoru ??= new AudioContext();
+  sesMotoru.resume();
+  [0, 0.25].forEach(gecikme => {
+    const t = sesMotoru.currentTime + gecikme;
+    const ses = sesMotoru.createOscillator(), guc = sesMotoru.createGain();
+    ses.frequency.value = 880;
+    guc.gain.setValueAtTime(0.2, t);
+    guc.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    ses.connect(guc).connect(sesMotoru.destination);
+    ses.start(t); ses.stop(t + 0.2);
+  });
+}
+$("ses").checked = oku("nem-ses", false);
+$("ses").onchange = () => { sakla("nem-ses", $("ses").checked); if ($("ses").checked) bip(); };
+
+// ---------- Örnek veri (kaydedilmez) ----------
+let demoOzet = null;
+
+function demoDurdur() {
+  if (!demoSayaci) return;
+  clearInterval(demoSayaci);
+  demoSayaci = demoOzet = null;
+  kontrolKapat();
+  $("demo").textContent = "Örnek veriyle dene";
+}
+$("demo").onclick = () => {
+  if (demoSayaci) { demoDurdur(); sifirla(); durumYaz("Bağlı değil."); return; }
+  sifirla();
+  let i = 0;
+  const uret = zaman => {
+    i++;
+    olcumEkle(Math.round(50 + 13 * Math.sin(i / 9) + Math.random() * 2),
+              Math.round((23 + 1.5 * Math.sin(i / 20)) * 10) / 10, zaman);
+  };
+  demoSayaci = setInterval(() => { uret(new Date()); durumGeldi(cihaz.esik, cihaz.mod); }, 2000);
+  for (let k = 40; k > 0; k--) uret(new Date(Date.now() - k * 2000));
+  durumGeldi(60, "A");
+  $("demo").textContent = "Örneği durdur";
+  durumYaz("Örnek veri gösteriliyor, bunlar gerçek ölçüm değil ve kaydedilmez.");
+};
+
+// ---------- Ekrana yazma ----------
+const sayi = n => n.toLocaleString("tr-TR", { maximumFractionDigits: 1 });
+const saat = (d, kisa) => new Date(d).toLocaleTimeString("tr-TR", kisa ? { hour: "2-digit", minute: "2-digit" } : {});
+
+function satirEkle(govde, satirlar) {
+  govde.replaceChildren(...satirlar.map(hucreler => {
+    const tr = document.createElement("tr");
+    hucreler.forEach(t => { tr.insertCell().textContent = t; });
+    return tr;
+  }));
+}
+
+function ozetYaz() {
+  const kaynak = demoSayaci ? demoOzet : ozet;
+  const o = kaynak?.gun === bugun() ? kaynak : null;
+  satirEkle($("ozet"), [["En düşük", 0], ["Ortalama", 2], ["En yüksek", 1]].map(([ad, i]) => {
+    const al = a => i === 2 ? a[2] / o.n : a[i];
+    return [ad, o ? "%" + sayi(al(o.nem)) : "--", o ? sayi(al(o.sic)) + " °C" : "--"];
+  }));
+  $("indir").disabled = !kayitlar.length;
+  $("kayitNotu").textContent = kayitlar.length
+    ? `Son ${SAKLA_GUN} günün dakikalık kayıtları, Excel'de açılır.`
+    : "İlk kayıt, bağlandıktan bir dakika sonra oluşur.";
+}
+
+function sifirla() {
+  olcumler = [];
+  uyariVar = false;
+  $("nem").textContent = $("sicaklik").textContent = "--";
+  $("tablo").replaceChildren();
+  nemDurumu();
+  ozetYaz();
+  hepsiniCiz();
+}
+
+function olcumEkle(nem, sicaklik, zaman = new Date()) {
+  const olcum = { zaman, nem, sicaklik };
+  olcumler.push(olcum);
+  olcumler = olcumler.filter(o => o.zaman >= zaman - CANLI_SURE);
+  if (demoSayaci) demoOzet = ozeteEkle(demoOzet, nem, sicaklik);
+  else kaydet(olcum);
+
+  $("nem").textContent = "%" + sayi(nem);
+  $("sicaklik").textContent = sayi(sicaklik) + " °C";
+  satirEkle($("tablo"), olcumler.slice(-10).reverse().map(o =>
+    [saat(o.zaman), "%" + sayi(o.nem), sayi(o.sicaklik) + " °C"]));
+  if (cihaz || durumsuzOlcum >= 2) nemDurumu();
+  ozetYaz();
+  hepsiniCiz();
+}
+
+$("indir").onclick = () => {
+  const iki = n => String(n).padStart(2, "0");
+  const satirlar = kayitlar.map(([t, n, s]) => {
+    const d = new Date(t);
+    return [`${iki(d.getDate())}.${iki(d.getMonth() + 1)}.${d.getFullYear()}`,
+            `${iki(d.getHours())}:${iki(d.getMinutes())}`,
+            String(n).replace(".", ","), String(s).replace(".", ",")].join(";");
+  });
+  const metin = "﻿Tarih;Saat;Nem (%);Sıcaklık (°C)\r\n" + satirlar.join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([metin], { type: "text/csv" }));
+  a.download = "nem-kayitlari.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+$("aralik").onclick = e => {
+  if (!e.target.dataset.deger) return;
+  aralik = e.target.dataset.deger;
+  [...$("aralik").children].forEach(d => d.setAttribute("aria-pressed", d === e.target));
+  hepsiniCiz();
+};
+
+// ---------- Grafik ----------
+const imlec = {};   // fare hangi grafikte, nerede
+
+function ciz(id, { alan, renk, yaz, sinirlar, esikli }) {
+  const gun = aralik === "gun";
+  const veri = gun
+    ? kayitlar.filter(k => k[0] >= Date.now() - 864e5).map(k => ({ zaman: k[0], nem: k[1], sicaklik: k[2] }))
+    : olcumler;
+  const kutu = $(id), G = kutu.clientWidth, Y = kutu.clientHeight;
+  const sol = 36, sag = 8, ust = 12, alt = 24, n = veri.length;
+  const [enAz, enCok] = sinirlar(veri.map(o => o[alan]));
+  const t0 = n ? +veri[0].zaman : 0, t1 = n ? +veri[n - 1].zaman : 1;
+  const x = t => sol + (t1 === t0 ? 1 : (t - t0) / (t1 - t0)) * (G - sol - sag);
+  const y = v => ust + (1 - (v - enAz) / (enCok - enAz)) * (Y - ust - alt);
+
+  let s = "", ustYazi = "", ipucu = null;
+  for (let k = 0; k <= 4; k++) {
+    const v = enAz + (enCok - enAz) * k / 4;
+    s += `<line x1="${sol}" x2="${G - sag}" y1="${y(v)}" y2="${y(v)}" stroke="var(--cizgi)"/>
+          <text x="${sol - 8}" y="${y(v) + 4}" text-anchor="end">${sayi(v)}</text>`;
+  }
+  if (esikli) {
+    const e = esikDegeri();
+    s += `<line x1="${sol}" x2="${G - sag}" y1="${y(e)}" y2="${y(e)}" stroke="var(--soluk)" stroke-dasharray="5 4"/>`;
+    ustYazi = `<text class="etiket" x="${sol + 4}" y="${y(e) - 6}">Sınır %${e}</text>`;
+  }
+  if (n) {
+    // Arada uzun boşluk varsa çizgiyi kes
+    const bosluk = gun ? 5 * 60e3 : 15e3;
+    const yol = veri.map((o, i) =>
+      (i && o.zaman - veri[i - 1].zaman <= bosluk ? "L" : "M") + x(+o.zaman) + " " + y(o[alan])).join("");
+    if (n > 1) s += `<text x="${sol}" y="${Y - 4}">${saat(t0, gun)}</text>`;
+    s += `<text x="${G - sag}" y="${Y - 4}" text-anchor="end">${saat(t1, gun)}</text>
+      <path d="${yol}" fill="none" stroke="${renk}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    let secili = veri[n - 1];
+    if (imlec[id] !== undefined) {
+      secili = veri.reduce((a, b) =>
+        Math.abs(x(+b.zaman) - imlec[id]) < Math.abs(x(+a.zaman) - imlec[id]) ? b : a);
+      const px = x(+secili.zaman);
+      s += `<line x1="${px}" x2="${px}" y1="${ust}" y2="${Y - alt}" stroke="var(--soluk)"/>`;
+      ipucu = document.createElement("div");
+      ipucu.className = "ipucu";
+      ipucu.style.left = Math.min(Math.max(px, 70), G - 70) + "px";
+      ipucu.textContent = `${saat(secili.zaman, gun)}  ${yaz(secili[alan])}`;
+    }
+    ustYazi += `<circle cx="${x(+secili.zaman)}" cy="${y(secili[alan])}" r="5" fill="${renk}" stroke="var(--kart)" stroke-width="2"/>`;
+  } else if (gun) {
+    ustYazi += `<text class="etiket" x="${(G + sol) / 2}" y="${Y - 50}" text-anchor="middle">Henüz kayıt yok</text>`;
+  }
+  kutu.innerHTML = `<svg aria-hidden="true">${s}${ustYazi}</svg>`;
+  if (ipucu) kutu.append(ipucu);
+}
+
+const grafikler = {
+  nemGrafik: { alan: "nem", renk: "var(--nem)", yaz: v => "%" + sayi(v), esikli: true,
+               sinirlar: () => [0, 100] },
+  sicaklikGrafik: { alan: "sicaklik", renk: "var(--sicaklik)", yaz: v => sayi(v) + " °C",
+    sinirlar: d => {
+      if (!d.length) return [0, 40];
+      const az = Math.floor((Math.min(...d) - 2) / 4) * 4;
+      return [az, Math.max(az + 8, Math.ceil((Math.max(...d) + 2) / 4) * 4)];
+    } }
+};
+function hepsiniCiz() { for (const id in grafikler) ciz(id, grafikler[id]); }
+
+for (const id in grafikler) {
+  $(id).addEventListener("pointermove", e => {
+    imlec[id] = e.clientX - $(id).getBoundingClientRect().left;
+    ciz(id, grafikler[id]);
+  });
+  $(id).addEventListener("pointerleave", () => { delete imlec[id]; ciz(id, grafikler[id]); });
+}
+addEventListener("resize", hepsiniCiz);
+sifirla();
+</script>
+</body>
+</html>
